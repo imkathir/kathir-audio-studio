@@ -2,20 +2,19 @@
  * Pulls plain reading text out of uploaded PDF, Word (.docx), Markdown and text files.
  * Runs entirely in the browser: no file leaves the device.
  */
-import * as pdfjs from 'pdfjs-dist';
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import mammoth from 'mammoth';
-
 export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 export const UPLOAD_ACCEPT = '.pdf,.docx,.txt,.md,.markdown';
 
-let pdfWorkerReady = false;
-
-function ensurePdfWorker(): void {
-  if (!pdfWorkerReady) {
-    pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
-    pdfWorkerReady = true;
+/** PDF.js is loaded on first use so the main bundle stays small. */
+async function loadPdfjs() {
+  const pdfjs = await import('pdfjs-dist');
+  if (!pdfjs.GlobalWorkerOptions.workerSrc) {
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL(
+      'pdfjs-dist/build/pdf.worker.min.mjs',
+      import.meta.url
+    ).href;
   }
+  return pdfjs;
 }
 
 /** Joins words split across line ends and removes lines that are only page numbers. */
@@ -32,7 +31,7 @@ export function cleanExtractedText(raw: string): string {
 }
 
 async function extractPdf(file: File): Promise<string> {
-  ensurePdfWorker();
+  const pdfjs = await loadPdfjs();
   const data = new Uint8Array(await file.arrayBuffer());
   const doc = await pdfjs.getDocument({ data }).promise;
   const pages: string[] = [];
@@ -58,6 +57,7 @@ async function extractPdf(file: File): Promise<string> {
 }
 
 async function extractDocx(file: File): Promise<string> {
+  const mammoth = (await import('mammoth')).default;
   const result = await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
   return result.value;
 }
