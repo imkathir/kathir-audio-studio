@@ -347,7 +347,7 @@ export const WaveformPlayer: React.FC<WaveformPlayerProps> = ({
         {/* Speed Controls */}
         <div className="flex items-center gap-1 bg-[var(--bg-input)] p-1 rounded-lg border border-[var(--border-color)]">
           <span className="text-[11px] text-[var(--text-muted)] px-1.5 font-medium">Speed:</span>
-          {[0.5, 0.75, 1.0, 1.25, 1.5, 2.0].map((rate) => (
+          {[0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5].map((rate) => (
             <button
               key={rate}
               type="button"

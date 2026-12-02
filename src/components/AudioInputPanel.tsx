@@ -32,6 +32,7 @@ import {
   parsePronunciationDictionary,
 } from '../utils/speech-controls';
 import { SUPPORTED_LANGUAGES, detectLanguage } from '../utils/language';
+import { extractTextFromFile, UPLOAD_ACCEPT } from '../utils/file-extract';
 
 export const AVAILABLE_FORMATS: FormatOption[] = [
   // Universal Formats
@@ -217,6 +218,64 @@ export const AudioInputPanel: React.FC<AudioInputPanelProps> = ({
   progressInfo,
 }) => {
   const [text, setText] = useState<string>(DEFAULT_SAMPLE_TEXT);
+  const [fileBusy, setFileBusy] = useState<boolean>(false);
+  const [fileError, setFileError] = useState<string>('');
+  const [articleUrl, setArticleUrl] = useState<string>('');
+  const [articleBusy, setArticleBusy] = useState<boolean>(false);
+  const [articleError, setArticleError] = useState<string>('');
+  const [articleTitle, setArticleTitle] = useState<string>('');
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  /** Appends text so nothing the user already wrote is replaced. */
+  const appendText = (extra: string) => {
+    setText((prev) => {
+      const base = prev.trim() === DEFAULT_SAMPLE_TEXT ? '' : prev.trim();
+      return base ? `${base}\n\n${extra}` : extra;
+    });
+  };
+
+  const handleFileChosen = async (file: File | undefined) => {
+    if (!file) return;
+    setFileBusy(true);
+    setFileError('');
+    try {
+      appendText(await extractTextFromFile(file));
+    } catch (err: any) {
+      setFileError(err?.message || 'Could not read that file.');
+    } finally {
+      setFileBusy(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleFetchArticle = async () => {
+    const link = articleUrl.trim();
+    if (!link) return;
+    setArticleBusy(true);
+    setArticleError('');
+    setArticleTitle('');
+    try {
+      // On GitHub Pages the article service lives on the Vercel site.
+      const onPages = window.location.hostname.endsWith('github.io');
+      const base = onPages ? 'https://kathir-audio-studio.vercel.app' : '';
+      const res = await fetch(`${base}/api/extract-article`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: link }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || `Could not fetch the article (HTTP ${res.status}).`);
+      }
+      appendText(data.text);
+      setArticleTitle(data.title || '');
+      setArticleUrl('');
+    } catch (err: any) {
+      setArticleError(err?.message || 'Could not fetch the article.');
+    } finally {
+      setArticleBusy(false);
+    }
+  };
   const [selectedLanguage, setSelectedLanguage] = useState<string>('auto');
   const [gender, setGender] = useState<'female' | 'male'>('female');
   const [title, setTitle] = useState<string>(DEFAULT_SAMPLE_TITLE);
@@ -646,6 +705,53 @@ export const AudioInputPanel: React.FC<AudioInputPanelProps> = ({
                 {activeLanguageInfo.flag} {activeLanguageInfo.name} ({activeLanguageInfo.nativeName})
                 {selectedLanguage === 'auto' ? ' · Auto' : ''}
               </span>
+            </div>
+          </div>
+
+          <div className="mb-2 grid grid-cols-1 gap-2 md:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <div className="flex gap-2">
+                <input
+                  type="url"
+                  value={articleUrl}
+                  onChange={(e) => setArticleUrl(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && handleFetchArticle()}
+                  placeholder="Paste an article link (https://...)"
+                  aria-label="Article link"
+                  className="min-w-0 flex-1 rounded-lg border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleFetchArticle}
+                  disabled={articleBusy || !articleUrl.trim()}
+                  className="rounded-lg border border-[var(--border-color)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent-primary)] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  {articleBusy ? 'Fetching...' : 'Fetch article'}
+                </button>
+              </div>
+              {articleError && <p className="text-[11px] text-red-400">{articleError}</p>}
+              {articleTitle && <p className="text-[11px] text-emerald-400">Added: {articleTitle}</p>}
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={fileBusy}
+                  className="rounded-lg border border-[var(--border-color)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent-primary)] disabled:opacity-50 cursor-pointer"
+                >
+                  {fileBusy ? 'Reading file...' : 'Upload PDF / Word / text'}
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept={UPLOAD_ACCEPT}
+                  className="hidden"
+                  onChange={(e) => handleFileChosen(e.target.files?.[0])}
+                />
+              </div>
+              {fileError && <p className="text-[11px] text-red-400">{fileError}</p>}
+              <p className="text-[11px] text-[var(--text-muted)]">Files are read in your browser and never uploaded. Up to 20 MB.</p>
             </div>
           </div>
 
